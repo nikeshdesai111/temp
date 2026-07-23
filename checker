@@ -1,0 +1,18 @@
+I need you to investigate why two output files in this repo are stale relative to the notebook that's supposed to generate them.
+
+Notebook: Code/Uplift Model Code_rh06032026.ipynb, specifically the cell that builds the XGBoost X-Learner (search for xlearner_decile_summary and xlearner_scored_test_output — it's the cell right after the shared propensity-score section, defines fit_xgb_regression_model, build_xlearner_results, etc.).
+
+The two stale files:
+
+Outputs/Uplift/Python/X-Learner/XGBoost/xlearner_decile_summary.csv — last committed 2026-07-01
+Outputs/Uplift/Python/X-Learner/XGBoost/xlearner_scored_test_output.csv — last committed 2026-07-08
+Why I think they're stale: Both are written by .to_csv() calls inside the same code cell that was heavily rewritten on 2026-07-17 to add ROI/SHAP/risk-tier/cumulative-savings outputs for XGBoost X-Learner (see commits 792f5ac and 0df0abe). Every other artifact written later in that same cell got a 2026-07-17 timestamp, but these two didn't — meaning the cell was very likely re-run partially (just the newly added tail of the cell) rather than executed fresh from the top, or something in the cell is silently short-circuiting before it reaches those two .to_csv() calls.
+
+There was also a later commit (5a90b85, "Updated run") that I confirmed did NOT actually execute the notebook — it only cleared cell outputs/execution counts (jupyter nbconvert --clear-output style), so these two files are still stale after that commit too.
+
+What I need you to determine:
+
+Trace the full dependency chain feeding into xgb_xlearner_benefit and results_test_xlearner_xgboost in that cell — does it depend on anything computed in earlier cells (e.g., x_treated, x_control, x_test, p_treated_xgboost, p_control_xgboost, model_control, model_treated) that could have changed since July 1/8 without this cell being re-run?
+Check whether there's any conditional/guard (if/try/early return) in or before this cell that could cause the two .to_csv() lines to be skipped on a fresh run.
+Actually execute the notebook top-to-bottom (or at minimum this cell plus everything it depends on) in the correct environment (note: earlier stripped output showed it expects /home/sagemaker-user/prism_repo and an NVIDIA GPU via assert_xgb_booster_uses_cuda — flag if that's not available here) and confirm whether the two files' contents actually change.
+Report back: root cause of why they weren't refreshed on 07-17, and whether re-running now produces different values (which would confirm the drift was real) or identical values (which would mean the discrepancy was cosmetic/timing-only).
